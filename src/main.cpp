@@ -7,9 +7,20 @@
 using namespace geode::prelude;
 
 namespace {
-    // Nombres de los triggers mas comunes. El resto se muestra como "ID xxxx".
+    // Nombres de triggers conocidos. El resto se muestra como "Trigger <id>".
     std::string triggerName(int id) {
         switch (id) {
+            case 29: return "BG Color";
+            case 30: return "Ground Color";
+            case 32: return "Enable Trail";
+            case 33: return "Disable Trail";
+            case 104: return "Line Color";
+            case 105: return "Object Color";
+            case 221: return "Color 1";
+            case 717: return "Color 2";
+            case 718: return "Color 3";
+            case 743: return "Color 4";
+            case 744: return "3DL Color";
             case 899: return "Color";
             case 901: return "Move";
             case 1006: return "Pulse";
@@ -19,24 +30,88 @@ namespace {
             case 1346: return "Rotate";
             case 1347: return "Follow";
             case 1520: return "Shake";
+            case 1585: return "Animate";
             case 1595: return "Touch";
             case 1611: return "Count";
             case 1616: return "Stop";
             case 1811: return "Instant Count";
             case 1812: return "On Death";
+            case 1814: return "Follow Player Y";
             case 1815: return "Collision";
+            case 1818: return "BG Effect On";
+            case 1819: return "BG Effect Off";
             case 1912: return "Random";
             case 1913: return "Camera Zoom";
             case 1914: return "Camera Static";
             case 1916: return "Camera Offset";
+            case 1917: return "Reverse";
             case 1932: return "Player Control";
+            case 1934: return "Song";
             case 1935: return "Time Warp";
+            case 2015: return "Camera Rotate";
+            case 2016: return "Camera Guide";
+            case 2062: return "Camera Edge";
             case 2066: return "Gravity";
             case 2067: return "Scale";
+            case 2068: return "Adv Random";
+            case 2899: return "Options";
             case 2903: return "Gradient";
+            case 2925: return "Camera Mode";
+            case 3016: return "Adv Follow";
             case 3600: return "End";
-            default: return fmt::format("ID {}", id);
+            case 3602: return "SFX";
+            case 3603: return "Edit SFX";
+            case 3604: return "Event";
+            case 3605: return "Edit Song";
+            case 3607: return "Sequence";
+            case 3608: return "Spawn Particle";
+            case 3609: return "Instant Collision";
+            case 3613: return "UI";
+            case 3614: return "Time";
+            case 3615: return "Time Event";
+            case 3617: return "Time Control";
+            case 3619: return "Item Edit";
+            case 3620: return "Item Compare";
+            case 3641: return "Persistent Item";
+            default: return fmt::format("Trigger {}", id);
         }
+    }
+
+    // IDs que siempre se consideran triggers aunque el juego no los marque como tal
+    bool isKnownTriggerID(int id) {
+        switch (id) {
+            case 29: case 30: case 32: case 33: case 104: case 105:
+            case 221: case 717: case 718: case 743: case 744: case 899:
+            case 901: case 1006: case 1007: case 1049: case 1268: case 1346:
+            case 1347: case 1520: case 1585: case 1595: case 1611: case 1616:
+            case 1811: case 1812: case 1814: case 1815: case 1818: case 1819:
+            case 1912: case 1913: case 1914: case 1916: case 1917: case 1932:
+            case 1934: case 1935: case 2015: case 2016: case 2062: case 2066:
+            case 2067: case 2068: case 2899: case 2903: case 2925: case 3016:
+            case 3600: case 3602: case 3603: case 3604: case 3605: case 3607:
+            case 3608: case 3609: case 3613: case 3614: case 3615: case 3617:
+            case 3619: case 3620: case 3641:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool isTriggerObject(GameObject* obj) {
+        if (obj->m_isTrigger) return true;
+        if (isKnownTriggerID(obj->m_objectID)) return true;
+        // clases de objeto que son siempre triggers (camaras, song, sfx, timer, ...)
+        return typeinfo_cast<CameraTriggerGameObject*>(obj)
+            || typeinfo_cast<CountTriggerGameObject*>(obj)
+            || typeinfo_cast<ChanceTriggerGameObject*>(obj)
+            || typeinfo_cast<SequenceTriggerGameObject*>(obj)
+            || typeinfo_cast<SFXTriggerGameObject*>(obj)
+            || typeinfo_cast<TimerTriggerGameObject*>(obj)
+            || typeinfo_cast<TransformTriggerGameObject*>(obj)
+            || typeinfo_cast<ItemTriggerGameObject*>(obj)
+            || typeinfo_cast<EndTriggerGameObject*>(obj)
+            || typeinfo_cast<ArtTriggerGameObject*>(obj)
+            || typeinfo_cast<SpawnTriggerGameObject*>(obj);
     }
 
     // Reduce la escala de un texto para que quepa en un ancho maximo.
@@ -48,7 +123,9 @@ namespace {
     }
 
     // Detalle corto para distinguir triggers del mismo tipo y grupo
-    std::string triggerDetail(EffectGameObject* eo) {
+    std::string triggerDetail(GameObject* obj) {
+        auto eo = typeinfo_cast<EffectGameObject*>(obj);
+        if (!eo) return "";
         std::string d;
         if (eo->m_objectID == 901) {
             d = fmt::format("Mov {:.0f}, {:.0f}", eo->m_moveOffset.x, eo->m_moveOffset.y);
@@ -62,7 +139,30 @@ namespace {
         return d;
     }
 
+    // Icono de un trigger: el mismo boton que muestra el editor en su paleta
+    // (incluye el circulo de color, etc.). Si falla, se usa el sprite suelto.
+    CCNode* makeTriggerIcon(EditorUI* ui, int objectID, float size) {
+        if (auto btn = ui->getCreateBtn(objectID, 4)) {
+            if (auto img = btn->getNormalImage()) {
+                img->removeFromParentAndCleanup(false);
+                float h = img->getContentSize().height;
+                if (h > 0.f) img->setScale(size / h);
+                return img;
+            }
+        }
+        if (auto frame = ObjectToolbox::sharedState()->intKeyToFrame(objectID)) {
+            if (auto spr = CCSprite::createWithSpriteFrameName(frame)) {
+                float w = spr->getContentSize().width;
+                float h = spr->getContentSize().height;
+                if (w > 0.f && h > 0.f) spr->setScale(std::min(size / w, size / h));
+                return spr;
+            }
+        }
+        return nullptr;
+    }
+
     std::string s_lastQuery;
+    std::optional<float> s_lastScrollY;
 }
 
 class FindTriggerPopup : public Popup {
@@ -80,10 +180,10 @@ protected:
     TextInput* m_input = nullptr;
     ScrollLayer* m_list = nullptr;
     CCLabelBMFont* m_status = nullptr;
-    std::vector<Ref<EffectGameObject>> m_hits;
+    std::vector<Ref<GameObject>> m_hits;
 
     struct Entry {
-        Ref<EffectGameObject> obj;
+        Ref<GameObject> obj;
         int number;      // grupo / Item ID / canal de color del trigger (0 = ninguno)
         char kind;       // 'G' grupo, 'I' item, 'C' canal de color
     };
@@ -104,7 +204,7 @@ protected:
         m_input->setCommonFilter(CommonFilter::Uint);
         m_input->setMaxCharCount(5);
         m_input->setCallback([this](std::string const& text) {
-            this->search(text);
+            this->search(text, false);
         });
         m_mainLayer->addChildAtPosition(m_input, Anchor::Top, {0.f, -50.f});
 
@@ -121,9 +221,9 @@ protected:
         m_list = ScrollLayer::create({LIST_W, LIST_H});
         m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {-LIST_W / 2.f, 14.f});
 
+        // recuperar la ultima busqueda y la posicion del scroll
         if (!s_lastQuery.empty()) m_input->setString(s_lastQuery);
-        this->search(s_lastQuery);
-        m_input->focus();
+        this->search(s_lastQuery, true);
         return true;
     }
 
@@ -136,27 +236,27 @@ protected:
     }
 
     // Que numero identifica a cada trigger
-    static Entry makeEntry(EffectGameObject* eo) {
-        Entry e{Ref<EffectGameObject>(eo), 0, 'G'};
-        switch (eo->m_objectID) {
+    static Entry makeEntry(GameObject* obj) {
+        Entry e{Ref<GameObject>(obj), 0, 'G'};
+        auto eo = typeinfo_cast<EffectGameObject*>(obj);
+        switch (obj->m_objectID) {
             case 1611:  // Count
             case 1811:  // Instant Count
-                e.number = eo->m_itemID;
+                if (eo) e.number = eo->m_itemID;
                 e.kind = 'I';
                 break;
             case 899:   // Color
-                e.number = eo->m_targetColor;
+                e.number = obj->m_targetColor;
                 e.kind = 'C';
                 break;
             default:
-                e.number = eo->m_targetGroupID;
-                e.kind = 'G';
+                if (eo) e.number = eo->m_targetGroupID;
                 break;
         }
         return e;
     }
 
-    void search(std::string const& query) {
+    void search(std::string const& query, bool restoreScroll) {
         s_lastQuery = query;
         m_hits.clear();
         auto content = m_list->m_contentLayer;
@@ -175,10 +275,9 @@ protected:
         std::vector<Entry> entries;
         auto lel = m_ui->m_editorLayer;
         for (auto obj : CCArrayExt<GameObject*>(lel->m_objects)) {
-            auto eo = typeinfo_cast<EffectGameObject*>(obj);
-            if (!eo || !eo->m_isTrigger) continue;
+            if (!obj || !isTriggerObject(obj)) continue;
 
-            auto entry = makeEntry(eo);
+            auto entry = makeEntry(obj);
             if (hasFilter && entry.number != filter) continue;
             entries.push_back(std::move(entry));
         }
@@ -218,7 +317,7 @@ protected:
 
         for (size_t i = 0; i < shown; i++) {
             auto& entry = entries[i];
-            auto eo = entry.obj.data();
+            auto obj = entry.obj.data();
             m_hits.push_back(entry.obj);
 
             auto node = CCNode::create();
@@ -231,19 +330,14 @@ protected:
             node->addChild(rowBg);
 
             // icono del trigger
-            if (auto frame = ObjectToolbox::sharedState()->intKeyToFrame(eo->m_objectID)) {
-                if (auto icon = CCSprite::createWithSpriteFrameName(frame)) {
-                    float w = icon->getContentSize().width;
-                    float h = icon->getContentSize().height;
-                    float s = (w > 0.f && h > 0.f) ? std::min(24.f / w, 24.f / h) : 1.f;
-                    icon->setScale(s);
-                    icon->setPosition({18.f, ROW_H / 2.f});
-                    node->addChild(icon);
-                }
+            if (auto icon = makeTriggerIcon(m_ui, obj->m_objectID, 26.f)) {
+                icon->setAnchorPoint({.5f, .5f});
+                icon->setPosition({18.f, ROW_H / 2.f});
+                node->addChild(icon);
             }
 
             // nombre
-            auto name = CCLabelBMFont::create(triggerName(eo->m_objectID).c_str(), "bigFont.fnt");
+            auto name = CCLabelBMFont::create(triggerName(obj->m_objectID).c_str(), "bigFont.fnt");
             name->setAnchorPoint({0.f, .5f});
             fitLabel(name, 80.f, .4f);
             name->setPosition({34.f, ROW_H / 2.f});
@@ -262,10 +356,10 @@ protected:
             node->addChild(num);
 
             // posicion + detalle
-            auto detail = triggerDetail(eo);
+            auto detail = triggerDetail(obj);
             auto pos = CCLabelBMFont::create(
-                fmt::format("X {}  Y {}", static_cast<int>(eo->getPositionX()),
-                    static_cast<int>(eo->getPositionY())).c_str(), "bigFont.fnt");
+                fmt::format("X {}  Y {}", static_cast<int>(obj->getPositionX()),
+                    static_cast<int>(obj->getPositionY())).c_str(), "bigFont.fnt");
             fitLabel(pos, 110.f, .3f);
             pos->setPosition({ROW_W - 68.f, detail.empty() ? ROW_H / 2.f : ROW_H / 2.f + 6.f});
             node->addChild(pos);
@@ -287,7 +381,13 @@ protected:
             menu->addChild(item);
         }
 
-        m_list->scrollToTop();
+        if (restoreScroll && s_lastScrollY) {
+            // volver a donde estaba la lista la ultima vez
+            float minY = std::min(0.f, LIST_H - contentH);   // arriba del todo
+            content->setPositionY(std::clamp(*s_lastScrollY, minY, 0.f));
+        } else {
+            m_list->scrollToTop();
+        }
         // los menus se crean despues de show(): ajustar prioridad de toque
         handleTouchPriority(this, true);
     }
@@ -313,6 +413,12 @@ protected:
         m_ui->updateButtons();
 
         this->onClose(nullptr);
+    }
+
+    // guardar la posicion de la lista al cerrar (por boton, tecla atras o al ir a un trigger)
+    void onClose(CCObject* sender) override {
+        if (m_list) s_lastScrollY = m_list->m_contentLayer->getPositionY();
+        Popup::onClose(sender);
     }
 
 public:
