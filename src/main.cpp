@@ -7,7 +7,7 @@
 using namespace geode::prelude;
 
 namespace {
-    // Nombres de los triggers mas comunes. El resto se muestra como "Objeto ID xxxx".
+    // Nombres de los triggers mas comunes. El resto se muestra como "ID xxxx".
     std::string triggerName(int id) {
         switch (id) {
             case 899: return "Color";
@@ -35,105 +35,106 @@ namespace {
             case 2067: return "Scale";
             case 2903: return "Gradient";
             case 3600: return "End";
-            default: return fmt::format("Objeto ID {}", id);
+            default: return fmt::format("ID {}", id);
         }
     }
 
-    struct Hit {
-        Ref<EffectGameObject> obj;
-        std::string text;
-    };
+    // Reduce la escala de un texto para que quepa en un ancho maximo.
+    void fitLabel(CCLabelBMFont* label, float maxWidth, float maxScale) {
+        float w = label->getContentSize().width;
+        float s = maxScale;
+        if (w > 0.f && w * s > maxWidth) s = maxWidth / w;
+        label->setScale(s);
+    }
 
     std::string s_lastQuery;
 }
 
 class FindTriggerPopup : public Popup {
 protected:
+    static constexpr float W = 340.f;
+    static constexpr float H = 250.f;
+    static constexpr float LIST_W = 310.f;
+    static constexpr float LIST_H = 160.f;
+    static constexpr int COLS = 4;
+    static constexpr float CELL_W = 70.f;
+    static constexpr float CELL_H = 66.f;
+    static constexpr float GAP = 6.f;
+
     EditorUI* m_ui = nullptr;
     TextInput* m_input = nullptr;
     ScrollLayer* m_list = nullptr;
     CCLabelBMFont* m_status = nullptr;
-
-    static constexpr float W = 320.f;
-    static constexpr float H = 250.f;
-    static constexpr float LIST_W = 280.f;
-    static constexpr float LIST_H = 150.f;
+    std::vector<Ref<EffectGameObject>> m_hits;
 
     bool init(EditorUI* ui) {
         if (!Popup::init(W, H)) return false;
         m_ui = ui;
-        this->setTitle("WTFIMT - Buscar trigger");
+        this->setTitle("Find Trigger");
 
         m_input = TextInput::create(110.f, "Grupo / ID");
         m_input->setCommonFilter(CommonFilter::Uint);
-        m_input->setString(s_lastQuery);
-        m_mainLayer->addChildAtPosition(m_input, Anchor::Top, {-45.f, -55.f});
+        m_input->setMaxCharCount(5);
+        m_input->setCallback([this](std::string const& text) {
+            this->search(text);
+        });
+        m_mainLayer->addChildAtPosition(m_input, Anchor::Top, {0.f, -50.f});
 
-        auto btnSpr = ButtonSprite::create("Buscar", "bigFont.fnt", "GJ_button_01.png", .7f);
-        auto btn = CCMenuItemSpriteExtra::create(btnSpr, this, menu_selector(FindTriggerPopup::onSearch));
-        m_buttonMenu->addChildAtPosition(btn, Anchor::Top, {60.f, -55.f});
-
-        m_status = CCLabelBMFont::create("Escribe un numero y pulsa Buscar", "chatFont.fnt");
+        m_status = CCLabelBMFont::create("Escribe un grupo o Item ID", "chatFont.fnt");
         m_status->setScale(.7f);
-        m_mainLayer->addChildAtPosition(m_status, Anchor::Top, {0.f, -85.f});
+        m_mainLayer->addChildAtPosition(m_status, Anchor::Top, {0.f, -78.f});
 
-        m_list = ScrollLayer::create({LIST_W, LIST_H});
-        m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(3.f));
-        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {-LIST_W / 2.f, 15.f});
-
+        // fondo oscuro de la lista
         auto bg = CCScale9Sprite::create("square02b_001.png", {0, 0, 80, 80});
         bg->setColor({0, 0, 0});
         bg->setOpacity(90);
-        bg->setScale(.5f);
-        bg->setContentSize({LIST_W * 2.f, LIST_H * 2.f});
+        bg->setContentSize({LIST_W, LIST_H});
         m_mainLayer->addChildAtPosition(bg, Anchor::Bottom, {0.f, 15.f + LIST_H / 2.f});
-        bg->setZOrder(m_list->getZOrder() - 1);
 
-        if (!s_lastQuery.empty()) this->search(s_lastQuery);
+        m_list = ScrollLayer::create({LIST_W, LIST_H});
+        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {-LIST_W / 2.f, 15.f});
+
+        if (!s_lastQuery.empty()) {
+            m_input->setString(s_lastQuery);
+            this->search(s_lastQuery);
+        }
+        m_input->focus();
         return true;
-    }
-
-    void onSearch(CCObject*) {
-        this->search(std::string(m_input->getString()));
     }
 
     void search(std::string const& query) {
         s_lastQuery = query;
-        auto parsed = geode::utils::numFromString<int>(query);
-        m_list->m_contentLayer->removeAllChildren();
+        m_hits.clear();
+        auto content = m_list->m_contentLayer;
+        content->removeAllChildren();
+        content->setContentSize({LIST_W, LIST_H});
 
+        auto parsed = geode::utils::numFromString<int>(query);
         if (!parsed || parsed.unwrap() <= 0) {
-            m_status->setString("Escribe un numero valido (> 0)");
-            m_list->m_contentLayer->updateLayout();
+            m_status->setString("Escribe un grupo o Item ID");
+            m_list->scrollToTop();
             return;
         }
         int n = parsed.unwrap();
 
+        struct Hit {
+            Ref<EffectGameObject> obj;
+            std::string reason;
+        };
         std::vector<Hit> hits;
+
         auto lel = m_ui->m_editorLayer;
         for (auto obj : CCArrayExt<GameObject*>(lel->m_objects)) {
             auto eo = typeinfo_cast<EffectGameObject*>(obj);
             if (!eo) continue;
 
-            std::vector<std::string> reasons;
-            if (eo->m_targetGroupID == n) reasons.push_back("Grupo objetivo");
-            if (eo->m_centerGroupID == n) reasons.push_back("Grupo centro");
-            if (eo->m_itemID == n) reasons.push_back("Item ID");
-            if (eo->m_itemID2 == n) reasons.push_back("Item ID 2");
-            if (reasons.empty()) continue;
+            std::string reason;
+            if (eo->m_targetGroupID == n) reason = "";
+            else if (eo->m_centerGroupID == n) reason = "Centro";
+            else if (eo->m_itemID == n || eo->m_itemID2 == n) reason = "Item";
+            else continue;
 
-            std::string joined;
-            for (size_t i = 0; i < reasons.size(); i++) {
-                if (i) joined += "/";
-                joined += reasons[i];
-            }
-
-            auto pos = eo->getPosition();
-            hits.push_back({
-                Ref<EffectGameObject>(eo),
-                fmt::format("{} - {} - X {}", triggerName(eo->m_objectID),
-                    joined, static_cast<int>(pos.x))
-            });
+            hits.push_back({Ref<EffectGameObject>(eo), reason});
         }
 
         std::sort(hits.begin(), hits.end(), [](Hit const& a, Hit const& b) {
@@ -142,29 +143,84 @@ protected:
 
         if (hits.empty()) {
             m_status->setString(fmt::format("No hay triggers con {}", n).c_str());
-        } else {
-            m_status->setString(fmt::format("{} resultado(s) para {}", hits.size(), n).c_str());
+            m_list->scrollToTop();
+            return;
+        }
+        m_status->setString(fmt::format("{} trigger(s) con {}", hits.size(), n).c_str());
+
+        int rows = (static_cast<int>(hits.size()) + COLS - 1) / COLS;
+        float contentH = std::max(LIST_H, rows * (CELL_H + GAP) + GAP);
+        content->setContentSize({LIST_W, contentH});
+
+        float usedW = COLS * CELL_W + (COLS - 1) * GAP;
+        float leftPad = (LIST_W - usedW) / 2.f;
+
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        menu->setContentSize({LIST_W, contentH});
+        content->addChild(menu);
+
+        for (size_t i = 0; i < hits.size(); i++) {
+            auto& hit = hits[i];
+            m_hits.push_back(hit.obj);
+
+            auto node = CCNode::create();
+            node->setContentSize({CELL_W, CELL_H});
+
+            auto cellBg = CCScale9Sprite::create("square02b_001.png", {0, 0, 80, 80});
+            cellBg->setColor({100, 56, 33});
+            cellBg->setContentSize({CELL_W, CELL_H});
+            cellBg->setPosition({CELL_W / 2.f, CELL_H / 2.f});
+            node->addChild(cellBg);
+
+            // icono del trigger (el mismo sprite que usa el editor para ese objeto)
+            CCSprite* icon = nullptr;
+            if (auto frame = ObjectToolbox::sharedState()->intKeyToFrame(hit.obj->m_objectID)) {
+                icon = CCSprite::createWithSpriteFrameName(frame);
+            }
+            if (icon) {
+                float w = icon->getContentSize().width;
+                float h = icon->getContentSize().height;
+                float s = (w > 0.f && h > 0.f) ? std::min(30.f / w, 30.f / h) : 1.f;
+                icon->setScale(s);
+                icon->setPosition({CELL_W / 2.f, CELL_H - 20.f});
+                node->addChild(icon);
+            }
+
+            auto name = CCLabelBMFont::create(triggerName(hit.obj->m_objectID).c_str(), "bigFont.fnt");
+            fitLabel(name, CELL_W - 8.f, .35f);
+            name->setPosition({CELL_W / 2.f, 22.f});
+            node->addChild(name);
+
+            std::string info = fmt::format("X {}", static_cast<int>(hit.obj->getPositionX()));
+            if (!hit.reason.empty()) info = hit.reason + " - " + info;
+            auto infoLabel = CCLabelBMFont::create(info.c_str(), "bigFont.fnt");
+            infoLabel->setColor({220, 220, 220});
+            fitLabel(infoLabel, CELL_W - 8.f, .25f);
+            infoLabel->setPosition({CELL_W / 2.f, 9.f});
+            node->addChild(infoLabel);
+
+            auto item = CCMenuItemSpriteExtra::create(node, this, menu_selector(FindTriggerPopup::onGoTo));
+            item->setTag(static_cast<int>(i));
+
+            int col = static_cast<int>(i) % COLS;
+            int row = static_cast<int>(i) / COLS;
+            item->setPosition({
+                leftPad + col * (CELL_W + GAP) + CELL_W / 2.f,
+                contentH - GAP - row * (CELL_H + GAP) - CELL_H / 2.f
+            });
+            menu->addChild(item);
         }
 
-        for (auto& hit : hits) {
-            auto row = CCMenu::create();
-            row->setContentSize({LIST_W, 30.f});
-            auto spr = ButtonSprite::create(hit.text.c_str(), 270, 0, .45f, true, "bigFont.fnt", "GJ_button_04.png");
-            auto item = CCMenuItemSpriteExtra::create(spr, this, menu_selector(FindTriggerPopup::onGoTo));
-            item->setUserObject("target", hit.obj);
-            row->addChildAtPosition(item, Anchor::Center);
-            m_list->m_contentLayer->addChild(row);
-        }
-        m_list->m_contentLayer->updateLayout();
         m_list->scrollToTop();
-        // los menus se crean tras show(): hay que ajustar su prioridad de toque
+        // los menus se crean despues de show(): ajustar prioridad de toque
         handleTouchPriority(this, true);
     }
 
     void onGoTo(CCObject* sender) {
-        auto obj = static_cast<EffectGameObject*>(
-            static_cast<CCNode*>(sender)->getUserObject("target")
-        );
+        int idx = static_cast<CCNode*>(sender)->getTag();
+        if (idx < 0 || idx >= static_cast<int>(m_hits.size())) return;
+        auto obj = m_hits[idx].data();
         if (!obj) return;
 
         auto lel = m_ui->m_editorLayer;
@@ -173,7 +229,7 @@ protected:
         float s = layer->getScale();
         auto p = obj->getPosition();
 
-        // centrar la camara del editor en el trigger (un poco mas arriba por la barra de abajo)
+        // centrar la camara del editor en el trigger (algo mas arriba por la barra inferior)
         layer->setPosition(ccp(win.width / 2.f - p.x * s, win.height / 2.f + 30.f - p.y * s));
         m_ui->constrainGameLayerPosition();
 
@@ -197,21 +253,53 @@ public:
 };
 
 class $modify(WTFEditorUI, EditorUI) {
+    static void onModify(auto& self) {
+        // que nuestro codigo se ejecute despues de otros mods que recolocan botones
+        (void) self.setHookPriorityPost("EditorUI::init", Priority::Late);
+    }
+
     bool init(LevelEditorLayer* lel) {
         if (!EditorUI::init(lel)) return false;
-
-        auto win = CCDirector::get()->getWinSize();
-        auto menu = CCMenu::create();
-        menu->setPosition({0.f, 0.f});
-
-        auto spr = ButtonSprite::create("Find Trigger", "bigFont.fnt", "GJ_button_04.png", .6f);
-        spr->setScale(.7f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(WTFEditorUI::onFindTrigger));
-        btn->setPosition({70.f, win.height - 70.f});
-        menu->addChild(btn);
-
-        this->addChild(menu, 100);
+        this->addFindTriggerButton();
         return true;
+    }
+
+    void addFindTriggerButton() {
+        // Boton cuadrado, con el mismo tamano que el boton HSV, colocado a su izquierda
+        auto hsv = m_editHSVBtn;
+        if (!hsv || !hsv->getParent()) return;
+        auto parent = hsv->getParent();
+
+        auto size = hsv->getScaledContentSize();
+        float side = std::min(size.width, size.height);
+        if (side < 10.f) side = 40.f;
+
+        auto bg = CCScale9Sprite::create("GJ_button_02.png", {0, 0, 40, 40});
+        bg->setContentSize({side, side});
+        bg->setPosition({side / 2.f, side / 2.f});
+
+        auto label = CCLabelBMFont::create("FIND\nTRIGGER", "bigFont.fnt");
+        fitLabel(label, side * .85f, .4f);
+        label->setPosition({side / 2.f, side / 2.f});
+
+        auto node = CCNode::create();
+        node->setContentSize({side, side});
+        node->addChild(bg);
+        node->addChild(label);
+
+        auto btn = CCMenuItemSpriteExtra::create(node, this, menu_selector(WTFEditorUI::onFindTrigger));
+        btn->setID("find-trigger-button"_spr);
+
+        // distancia entre columnas de botones (HSV -> Go To Layer)
+        auto hp = hsv->getPosition();
+        float dx = 0.f;
+        if (m_goToLayerBtn && m_goToLayerBtn->getParent() == parent) {
+            dx = std::abs(m_goToLayerBtn->getPositionX() - hp.x);
+        }
+        if (dx < 1.f) dx = side * 1.2f;
+
+        btn->setPosition({hp.x - dx, hp.y});
+        parent->addChild(btn);
     }
 
     void onFindTrigger(CCObject*) {
