@@ -1,0 +1,15 @@
+{
+	"geode": "5.11.2",
+	"gd": {
+		"win": "2.2081",
+		"android": "2.2081",
+		"mac": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "Gxterne.wtfimt",
+	"name": "WTFIMT",
+	"version": "v1.0.0",
+	"developer": "Gxterne",
+	"description": "Busca triggers en el editor por grupo/ID y salta directamente al trigger.",
+	"tags": ["editor", "utility"]
+}
