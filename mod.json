@@ -8,7 +8,7 @@
 	},
 	"id": "gxterne.wtfimt",
 	"name": "WTFIMT",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "Gxterne",
 	"description": "Busca triggers en el editor por grupo/ID y salta directamente al trigger.",
 	"tags": ["editor", "utility"]
