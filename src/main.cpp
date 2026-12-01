@@ -357,7 +357,7 @@ protected:
         // recuperar la ultima busqueda, pagina y posicion del scroll
         if (!s_lastQuery.empty()) m_input->setString(s_lastQuery);
         this->search(s_lastQuery, true);
-        m_input->focus();
+       // m_input->focus();
         return true;
     }
 
