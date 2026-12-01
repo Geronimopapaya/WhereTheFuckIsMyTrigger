@@ -167,7 +167,7 @@ namespace {
             }
         }
         return nullptr;
-    }}
+    }
 
     std::string s_lastQuery;
     std::optional<float> s_lastScrollY;
