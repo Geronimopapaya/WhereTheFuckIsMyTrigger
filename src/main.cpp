@@ -156,17 +156,8 @@ namespace {
         return d;
     }
 
-    // Icono de un trigger: el mismo boton que muestra el editor en su paleta
-    // (incluye el circulo de color, etc.). Si falla, se usa el sprite suelto.
+    // Icono de un trigger: el sprite del objeto, sin pasar por los botones del editor.
     CCNode* makeTriggerIcon(EditorUI* ui, int objectID, float size) {
-        if (auto btn = ui->getCreateBtn(objectID, 4)) {
-            if (auto img = btn->getNormalImage()) {
-                img->removeFromParentAndCleanup(false);
-                float h = img->getContentSize().height;
-                if (h > 0.f) img->setScale(size / h);
-                return img;
-            }
-        }
         if (auto frame = ObjectToolbox::sharedState()->intKeyToFrame(objectID)) {
             if (auto spr = CCSprite::createWithSpriteFrameName(frame)) {
                 float w = spr->getContentSize().width;
@@ -176,7 +167,7 @@ namespace {
             }
         }
         return nullptr;
-    }
+    }}
 
     std::string s_lastQuery;
     std::optional<float> s_lastScrollY;
