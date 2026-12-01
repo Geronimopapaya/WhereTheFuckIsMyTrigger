@@ -327,7 +327,7 @@ protected:
         this->addHeader("Posicion", left + ROW_W - 68.f, false);
 
         m_list = ScrollLayer::create({LIST_W, LIST_H});
-        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {0.f, LIST_BOTTOM + LIST_H / 2.f});
+        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {-LIST_W / 2.f, LIST_BOTTOM});
 
         // paginacion: flecha izquierda, "1 / 5", flecha derecha
         auto leftSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
@@ -348,7 +348,7 @@ protected:
         // recuperar la ultima busqueda, pagina y posicion del scroll
         if (!s_lastQuery.empty()) m_input->setString(s_lastQuery);
         this->search(s_lastQuery, true);
-       // m_input->focus();
+        m_input->focus();
         return true;
     }
 
@@ -570,8 +570,7 @@ protected:
             float minY = std::min(0.f, LIST_H - contentH);   // arriba del todo
             content->setPositionY(std::clamp(*s_lastScrollY, minY, 0.f));
         } else {
-            float minY = std::min(0.f, LIST_H - contentH);
-            content->setPositionY(minY);
+            m_list->scrollToTop();
         }
         // los menus se crean despues de show(): ajustar prioridad de toque
         handleTouchPriority(this, true);
@@ -614,10 +613,6 @@ protected:
 
     // guardar pagina y posicion de la lista al cerrar (boton, tecla atras o al ir a un trigger)
     void onClose(CCObject* sender) override {
-        if (m_input) {
-            m_input->defocus();
-        }
-
         if (m_list) {
             s_lastScrollY = m_list->m_contentLayer->getPositionY();
             s_lastPage = m_page;
