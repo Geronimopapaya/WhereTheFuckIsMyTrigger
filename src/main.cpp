@@ -579,7 +579,8 @@ protected:
             float minY = std::min(0.f, LIST_H - contentH);   // arriba del todo
             content->setPositionY(std::clamp(*s_lastScrollY, minY, 0.f));
         } else {
-            m_list->scrollToTop();
+            float minY = std::min(0.f, LIST_H - contentH);
+            content->setPositionY(minY);
         }
         // los menus se crean despues de show(): ajustar prioridad de toque
         handleTouchPriority(this, true);
