@@ -165,6 +165,36 @@ namespace {
     std::optional<float> s_lastScrollY;
 }
 
+// Menu que solo recibe toques dentro del area visible de la lista.
+// Sin esto, las filas que quedan fuera de la zona visible (por scroll) siguen
+// siendo "clicables" aunque no se vean, y roban los clics de otros botones.
+class ClippedMenu : public CCMenu {
+public:
+    ScrollLayer* m_clip = nullptr;
+
+    static ClippedMenu* create(ScrollLayer* clip) {
+        auto ret = new ClippedMenu();
+        if (ret->init()) {
+            ret->m_clip = clip;
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+
+    bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+        if (m_clip) {
+            auto local = m_clip->convertToNodeSpace(touch->getLocation());
+            auto size = m_clip->getContentSize();
+            if (local.x < 0.f || local.y < 0.f || local.x > size.width || local.y > size.height) {
+                return false;
+            }
+        }
+        return CCMenu::ccTouchBegan(touch, event);
+    }
+};
+
 class FindTriggerPopup : public Popup {
 protected:
     static constexpr float W = 340.f;
@@ -224,6 +254,7 @@ protected:
         // recuperar la ultima busqueda y la posicion del scroll
         if (!s_lastQuery.empty()) m_input->setString(s_lastQuery);
         this->search(s_lastQuery, true);
+        m_input->focus();
         return true;
     }
 
@@ -310,7 +341,7 @@ protected:
         float contentH = std::max(LIST_H, shown * (ROW_H + ROW_GAP) + ROW_GAP);
         content->setContentSize({LIST_W, contentH});
 
-        auto menu = CCMenu::create();
+        auto menu = ClippedMenu::create(m_list);
         menu->setPosition({0.f, 0.f});
         menu->setContentSize({LIST_W, contentH});
         content->addChild(menu);
