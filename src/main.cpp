@@ -623,6 +623,10 @@ protected:
 
     // guardar pagina y posicion de la lista al cerrar (boton, tecla atras o al ir a un trigger)
     void onClose(CCObject* sender) override {
+        if (m_input) {
+            m_input->unfocus();
+        }
+
         if (m_list) {
             s_lastScrollY = m_list->m_contentLayer->getPositionY();
             s_lastPage = m_page;
