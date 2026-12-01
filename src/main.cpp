@@ -615,7 +615,7 @@ protected:
     // guardar pagina y posicion de la lista al cerrar (boton, tecla atras o al ir a un trigger)
     void onClose(CCObject* sender) override {
         if (m_input) {
-            m_input->unfocus();
+            m_input->defocus();
         }
 
         if (m_list) {
