@@ -306,7 +306,7 @@ protected:
         bg->setColor({0, 0, 0});
         bg->setOpacity(90);
         bg->setContentSize({LIST_W, LIST_H});
-        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {0.f, LIST_BOTTOM + LIST_H / 2.f});
+        m_mainLayer->addChildAtPosition(bg, Anchor::Bottom, {0.f, LIST_BOTTOM + LIST_H / 2.f});
 
         m_input = TextInput::create(110.f, "Grupo / ID");
         m_input->setCommonFilter(CommonFilter::Uint);
