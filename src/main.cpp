@@ -633,6 +633,11 @@ public:
 };
 
 class $modify(WTFEditorUI, EditorUI) {
+    struct Fields {
+        Ref<CCNode> findBtn;
+        bool uiShown = true;
+    };
+
     static void onModify(auto& self) {
         // que nuestro codigo se ejecute despues de otros mods que recolocan botones
         (void) self.setHookPriorityPost("EditorUI::init", Priority::Late);
@@ -641,7 +646,25 @@ class $modify(WTFEditorUI, EditorUI) {
     bool init(LevelEditorLayer* lel) {
         if (!EditorUI::init(lel)) return false;
         this->addFindTriggerButton();
+        // sincroniza la visibilidad del boton con la del resto de botones del editor
+        this->schedule(schedule_selector(WTFEditorUI::syncFindButton));
         return true;
+    }
+
+    // se llama al jugar / parar el playtest y al ocultar la interfaz con el ojo
+    void showUI(bool show) {
+        EditorUI::showUI(show);
+        m_fields->uiShown = show;
+        this->syncFindButton(0.f);
+    }
+
+    void syncFindButton(float) {
+        auto btn = m_fields->findBtn.data();
+        if (!btn) return;
+        bool visible = m_fields->uiShown;
+        // si el boton HSV esta oculto (por el modo del editor o por otro mod), nosotros tambien
+        if (m_editHSVBtn) visible = visible && m_editHSVBtn->isVisible();
+        if (btn->isVisible() != visible) btn->setVisible(visible);
     }
 
     void addFindTriggerButton() {
@@ -690,6 +713,7 @@ class $modify(WTFEditorUI, EditorUI) {
         btn->setID("find-trigger-button"_spr);
         btn->setPosition({hp.x - dx, hp.y});
         parent->addChild(btn);
+        m_fields->findBtn = btn;
     }
 
     void onFindTrigger(CCObject*) {
