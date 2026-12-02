@@ -327,7 +327,9 @@ protected:
         this->addHeader("Posicion", left + ROW_W - 68.f, false);
 
         m_list = ScrollLayer::create({LIST_W, LIST_H});
-        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {-LIST_W / 2.f, LIST_BOTTOM});
+        m_list->ignoreAnchorPointForPosition(false);
+        m_list->setAnchorPoint({0.5f, 0.5f});
+        m_mainLayer->addChildAtPosition(m_list, Anchor::Bottom, {0.f, LIST_BOTTOM + LIST_H / 2.f});
 
         // paginacion: flecha izquierda, "1 / 5", flecha derecha
         auto leftSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
